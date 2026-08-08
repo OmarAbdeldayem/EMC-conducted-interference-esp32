@@ -1,0 +1,167 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{siunitx}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{float}
+
+\title{\vspace{-1.5cm}EMC Validation of an Embedded System: Conducted Interference\\
+\large Supply-Current Switching Noise, Software Analysis, and Relative Decoupling Validation}
+\author{Omar Abdeldayem \\ \small Information Engineering (B.Sc.), HAW Hamburg}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-0.7cm}
+
+\section{Objective}
+Build and maintain a laboratory setup to characterise the conducted electromagnetic
+interference (EMI) a switching embedded system puts on its supply, analyse the noise with a
+software pipeline, and validate how effectively decoupling capacitors mitigate it. EMC is
+defined as \emph{emissions + immunity}; this project addresses the emissions side at board
+level, as a student-scale model of the conducted-emissions validation performed on RF and
+automotive transceiver front-ends. As no LISN was available for absolute compliance testing,
+the setup is used for \emph{relative} validation: the source, wiring, and probe are held
+constant and only the decoupling capacitor is varied, so the measured before/after difference
+is meaningful even though absolute levels are not calibrated to a standard.
+
+\section{Method}
+A shunt resistor is placed in the supply-return path of an ESP32. The voltage across it equals
+the current through it ($V = I\cdot R$), so the oscilloscope reads the supply current -- where
+the switching noise lives. The ESP32 runs a \SI{5}{\kilo\hertz} PWM load to generate repeatable
+switching activity. Noise is captured in the time domain and via the scope's FFT. A Python
+preprocessing pipeline processes the measurement time-series (FFT, RMS and peak extraction), and
+a small scikit-learn regression explores noise-level trends across operating conditions. Three
+conditions are compared for the relative decoupling validation: baseline, $+\SI{100}{\nano\farad}$,
+and $+\SI{10}{\micro\farad}$.
+
+\subsection{Equipment}
+\begin{itemize}\itemsep0pt
+\item \textbf{Oscilloscope:} Tektronix DPO4054 with passive probe and a current-sensing shunt resistor.
+\item \textbf{Power supply:} Toellner bench supply (\SI{5}{\volt}, floating output, current-limited).
+\item \textbf{DUT:} ESP32 (ELEGOO ESP-WROOM-32) running a PWM sketch.
+\item \textbf{Components:} shunt resistor, decoupling capacitors (\SI{100}{\nano\farad}, \SI{10}{\micro\farad}).
+\item \textbf{Software:} Arduino (ESP32 core) firmware; Python (numpy FFT, pandas, scikit-learn).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.38\textwidth]{images/breadboard_esp32_shunt.jpg}
+\caption{Measurement setup: ESP32 on the breadboard powered from a \SI{5}{\volt} bench supply
+(multimeter confirming \SI{5.00}{\volt}), with a shunt resistor in the supply-return path for
+current sensing.}
+\end{figure}
+
+\section{Results}
+\subsection{Baseline}
+The baseline supply-current noise was captured with cursors giving a peak-to-peak of
+$\Delta V_\text{pp} \approx \SI{18}{\milli\volt}$ over $\Delta t \approx \SI{240}{\micro\second}$,
+consistent with the \SI{5}{\kilo\hertz} switching. Automatic measurements gave
+$V_\text{pp} \approx \SI{38}{\milli\volt}$, $V_\text{RMS} \approx \SI{5.0}{\milli\volt}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{images/baseline_cursors_18mV.jpg}
+\caption{Baseline supply-current noise with cursors: $\Delta V \approx \SI{18}{\milli\volt}$,
+$\Delta t \approx \SI{240}{\micro\second}$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{images/baseline_time_fft.jpg}
+\caption{Baseline: time-domain waveform (yellow) and FFT (red). $V_\text{pp} = \SI{38.4}{\milli\volt}$,
+$V_\text{RMS} = \SI{5.02}{\milli\volt}$.}
+\end{figure}
+
+\subsection{Effect of decoupling}
+\begin{table}[H]
+\centering
+\caption{Peak-to-peak supply noise for the three conditions.}
+\begin{tabular}{l c c}
+\toprule
+Condition & $V_\text{pp}$ & Change vs baseline \\
+\midrule
+Baseline & \SI{38.4}{\milli\volt} & --- \\
+$+\SI{100}{\nano\farad}$ & $\approx$ baseline & nearly no change \\
+$+\SI{10}{\micro\farad}$ & \SI{34.0}{\milli\volt} & $\approx$ \SI{3}{}--\SI{5}{\milli\volt} drop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{images/with_decoupling_time_fft.jpg}
+\caption{With decoupling: $V_\text{pp}$ reduced to \SI{34.0}{\milli\volt}. The higher-frequency
+content in the FFT is visibly lower than baseline.}
+\end{figure}
+
+\paragraph{Interpretation.} The \SI{100}{\nano\farad} capacitor produced almost no change at
+\SI{5}{\kilo\hertz}, whereas the \SI{10}{\micro\farad} gave a clear reduction. This is because a
+capacitor's impedance falls with frequency, so the value must match the noise band: the small
+\SI{100}{\nano\farad} is effective at high frequencies, while the larger \SI{10}{\micro\farad}
+addresses the low-frequency switching content. This is exactly why real designs place multiple
+capacitor values in parallel.
+
+\section{Validation Approach and Scope}
+Compliance-grade conducted-emissions testing requires a LISN to present a defined, standard RF
+impedance and isolate the mains, together with a current probe and a spectrum analyser with a
+quasi-peak detector, evaluated against a limit line (e.g.\ CISPR~25 for automotive). This lab
+equipment was not available, so the measurement was deliberately scoped as a \emph{relative}
+validation: since everything except the decoupling capacitor is held constant, the before/after
+difference is real and meaningful even though the absolute levels are not calibrated. This is
+the same approach used for bench EMC debugging before a design goes to an accredited chamber. To
+extend the work to an absolute, compliant test one would add a LISN, swap the shunt for a current
+probe, and evaluate against a CISPR~25 limit with a quasi-peak detector.
+
+\paragraph{Relevance to transceiver validation.} The same discipline scales to RF and automotive
+transceiver front-ends: fast switching edges produce conducted and radiated emissions that, on
+long unshielded harnesses, must stay within EMC limits. This project exercises the core
+workflow -- build the setup, measure, analyse in software, validate a mitigation, and document --
+one abstraction level below the actual products.
+
+\section{Software Pipeline and Noise-Trend Regression}
+The raw oscilloscope captures (time, shunt voltage) are processed by a Python pipeline
+(\texttt{emi\_analysis.py}). For each capture the pipeline removes the DC offset (software
+AC-coupling), converts the shunt voltage to supply current ($I = V/R_\text{shunt}$), and extracts
+time-domain features (peak-to-peak, RMS) together with a windowed single-sided FFT amplitude
+spectrum and the dominant noise frequency. Features from a set of captures taken at different
+operating points (here the PWM duty / load level) are assembled into a table with \texttt{pandas}.
+
+A \texttt{scikit-learn} linear regression is then fitted to the RMS noise versus the operating
+parameter to \emph{identify and predict the noise-level trend}. The model returns the slope
+(noise sensitivity to load), the intercept, and the coefficient of determination $R^2$, and can
+predict the expected noise level at an unseen operating point. This turns a set of individual
+captures into a quantitative trend that can be extrapolated -- for example, estimating the noise
+at a higher load than was measured.
+
+\section{Derived EMC Mitigation Measures}
+From the measurements, mitigation measures were derived at the hardware level:
+\begin{itemize}\itemsep0pt
+\item \textbf{Decoupling capacitors.} A \SI{10}{\micro\farad} bulk capacitor reduced the
+low-frequency supply noise (measured $\approx$\,\SI{3}{}--\SI{5}{\milli\volt} drop in $V_\text{pp}$),
+while a \SI{100}{\nano\farad} ceramic addresses higher-frequency content. Placing several values
+in parallel, each close to the device supply pins, covers a wider band because a capacitor's
+impedance -- and its effectiveness -- is frequency dependent.
+\item \textbf{Ground routing.} Keeping the current-return path short and direct minimises the
+loop area between supply and return; at high frequency the return current follows the path of
+least impedance, so a compact return reduces both conducted noise and radiated coupling.
+\item \textbf{Layout considerations.} Short probe and supply leads, decoupling placed physically
+close to the switching device, and a tight supply/return loop all reduce parasitic inductance
+and pickup. These are the same layout principles applied on a PCB to keep switching noise
+contained near its source.
+\end{itemize}
+
+\section{Learning Outcomes}
+\begin{itemize}\itemsep0pt
+\item How conducted emissions appear as noise on the supply current, and how to sense current
+with a shunt and oscilloscope.
+\item Reading noise in both time and frequency (FFT) domains; FFT resolution depends on the
+timebase / record length (span follows the sample rate).
+\item Decoupling is frequency-dependent -- capacitor value must match the noise band.
+\item Measurement hygiene: floating supply, short ground leads, AC coupling for small signals.
+\end{itemize}
+
+\end{document}
